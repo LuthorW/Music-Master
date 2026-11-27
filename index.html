@@ -30,10 +30,10 @@
 
       <div class="round-meta" aria-label="Progresso da partida">
         <span class="round-counter" id="roundCounter">FAIXA 001 / 420</span>
-        <div class="streak-pill" title="Sua sequência fica salva neste navegador">
+        <div class="streak-pill" title="Sua sequência e seu recorde ficam salvos neste navegador">
           <span class="streak-icon" aria-hidden="true">↗</span>
           <span>
-            <small>SEQUÊNCIA</small>
+            <small>SEQUÊNCIA · RECORDE <span id="bestStreakValue">0</span></small>
             <strong><span id="streakValue">0</span> acertos</strong>
           </span>
         </div>
@@ -62,6 +62,17 @@
             aria-controls="gamePanel"
           >
             ESPECÍFICAS
+          </button>
+          <button
+            class="mode-tab mode-tab--spotify"
+            id="spotifyTab"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            aria-controls="gamePanel"
+          >
+            <span class="spotify-glyph" aria-hidden="true"></span>
+            MEU SPOTIFY
           </button>
         </div>
 
@@ -93,6 +104,17 @@
           <label for="artistSelect">ESCOLHA O CANTOR</label>
           <select id="artistSelect" name="artist"></select>
           <span id="artistTrackCount">—</span>
+        </div>
+
+        <div class="spotify-picker" id="spotifyControls" hidden>
+          <span class="spotify-picker__cover" aria-hidden="true">
+            <img id="spotifyPlaylistCover" alt="" width="40" height="40" />
+          </span>
+          <span class="spotify-picker__copy">
+            <small>PLAYLIST DO SPOTIFY</small>
+            <strong id="spotifyPlaylistName">—</strong>
+          </span>
+          <button class="chip-button" id="changePlaylistButton" type="button">TROCAR</button>
         </div>
 
         <p class="mode-summary" id="modeSummary">420 faixas da playlist · ordem aleatória</p>
@@ -269,14 +291,18 @@
         </div>
 
         <div class="rules-note">
-
+          <span aria-hidden="true">i</span>
+          <p>
+            <kbd>Espaço</kbd> toca o trecho (fora do campo de resposta) e <kbd>Enter</kbd> usa a
+            primeira sugestão. Faixas sem prévia são puladas sem afetar sua sequência.
+          </p>
         </div>
       </aside>
     </main>
 
     <footer class="site-footer">
       <span>MUSIC MASTER</span>
-      <span>0,5 S · 7 DICAS · 1 RESPOSTA</span>
+      <span>0,5 S · 7 DICAS · 1 RESPOSTA · SUAS PLAYLISTS</span>
     </footer>
 
     <dialog class="result-dialog" id="resultDialog" aria-labelledby="resultTitle">
@@ -302,7 +328,7 @@
               <span aria-hidden="true">▶</span>
               OUVIR PRÉVIA
             </button>
-            <button class="next-button" id="nextButton" type="button">
+            <button class="next-button" id="nextButton" type="button" autofocus>
               PRÓXIMA FAIXA
               <span aria-hidden="true">→</span>
             </button>
@@ -311,9 +337,40 @@
       </div>
     </dialog>
 
+    <dialog class="playlist-dialog" id="playlistDialog" aria-labelledby="playlistDialogTitle">
+      <div class="playlist-card">
+        <div class="result-stripe playlist-stripe" aria-hidden="true"></div>
+        <header class="playlist-header">
+          <div>
+            <span class="eyebrow">MEU SPOTIFY · LUTHORW</span>
+            <h2 id="playlistDialogTitle">Escolha a playlist da rodada</h2>
+          </div>
+          <button class="icon-button" id="closePlaylistDialog" type="button" aria-label="Fechar">
+            ✕
+          </button>
+        </header>
+
+        <section class="spotify-view" id="spotifyLibraryView">
+          <div class="library-search">
+            <label class="visually-hidden" for="playlistSearch">Buscar playlist</label>
+            <input
+              id="playlistSearch"
+              type="search"
+              placeholder="Buscar nas suas playlists"
+              autocomplete="off"
+            />
+            <span id="playlistCount">—</span>
+          </div>
+          <ul class="playlist-grid" id="playlistGrid" aria-label="Suas playlists"></ul>
+        </section>
+      </div>
+    </dialog>
+
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
     <audio id="audioPlayer" preload="auto"></audio>
+    <script src="./playlists.js"></script>
+    <script src="./minhas-playlists.js"></script>
     <script src="./script.js"></script>
   </body>
 </html>

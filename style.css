@@ -15,6 +15,8 @@
   --danger: #ff725e;
   --success: #8df0bd;
   --cyan: #62d9ff;
+  --spotify: #1ed760;
+  --spotify-ink: #04210f;
   --panel-radius: 22px;
   --shadow: 0 28px 80px rgba(0, 0, 0, 0.38);
 }
@@ -218,7 +220,7 @@ a:focus-visible {
 
 .mode-tabs {
   display: inline-grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, auto);
   padding: 4px;
   border: 1px solid var(--line);
   border-radius: 11px;
@@ -246,6 +248,51 @@ a:focus-visible {
   background: var(--accent);
   color: var(--accent-ink);
   box-shadow: 0 8px 24px rgba(155, 45, 241, 0.28);
+}
+
+.mode-tab {
+  white-space: nowrap;
+}
+
+/* Com a playlist do Spotify aberta, o resumo desce para a linha de baixo. */
+@media (min-width: 761px) and (max-width: 1240px) {
+  .mode-switcher:has(.spotify-picker:not([hidden])) {
+    grid-template-columns: auto auto minmax(0, 1fr);
+  }
+
+  .mode-switcher:has(.spotify-picker:not([hidden])) .mode-summary {
+    grid-column: 1 / -1;
+    text-align: left;
+  }
+}
+
+.mode-tab--spotify {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.mode-tab--spotify.is-active {
+  background: var(--spotify);
+  color: var(--spotify-ink);
+  box-shadow: 0 8px 24px rgba(30, 215, 96, 0.22);
+}
+
+/* Ícone genérico de ondas sonoras desenhado em CSS. */
+.spotify-glyph {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: currentColor;
+  -webkit-mask: radial-gradient(circle at 50% 120%, transparent 22%, #000 23% 31%, transparent 32% 44%, #000 45% 53%, transparent 54% 66%, #000 67% 75%, transparent 76%);
+  mask: radial-gradient(circle at 50% 120%, transparent 22%, #000 23% 31%, transparent 32% 44%, #000 45% 53%, transparent 54% 66%, #000 67% 75%, transparent 76%);
+}
+
+.mode-tab--spotify:not(.is-active) .spotify-glyph {
+  color: var(--spotify);
 }
 
 .start-setting {
@@ -340,6 +387,66 @@ a:focus-visible {
   font-family: "SFMono-Regular", Consolas, monospace;
   font-size: 0.68rem;
   font-weight: 800;
+}
+
+.spotify-picker {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.spotify-picker[hidden] {
+  display: none;
+}
+
+.spotify-picker__cover img {
+  display: block;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--line-bright);
+  border-radius: 7px;
+  object-fit: cover;
+}
+
+.spotify-picker__copy {
+  display: grid;
+  min-width: 0;
+}
+
+.spotify-picker__copy small {
+  color: var(--spotify);
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 0.6rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+
+.spotify-picker__copy strong {
+  overflow: hidden;
+  font-size: 0.88rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chip-button {
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line-bright);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: 0.66rem;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease;
+}
+
+.chip-button:hover {
+  border-color: var(--accent);
+  background: rgba(155, 45, 241, 0.1);
 }
 
 .mode-summary {
@@ -455,6 +562,10 @@ a:focus-visible {
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+/* Só anima ao revelar; ao esconder (nova faixa) a capa some na hora. */
+.cover-frame:not(.is-concealed) img {
   transition: filter 420ms ease, transform 700ms cubic-bezier(0.2, 0.75, 0.2, 1);
 }
 
@@ -480,10 +591,10 @@ a:focus-visible {
   font-size: 0.62rem;
   font-weight: 800;
   letter-spacing: 0.12em;
-  transition: opacity 300ms ease;
 }
 
 .cover-frame:not(.is-concealed) .cover-veil {
+  transition: opacity 300ms ease;
   opacity: 0;
   pointer-events: none;
 }
@@ -1196,6 +1307,26 @@ a:focus-visible {
   line-height: 1.55;
 }
 
+kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--line-bright);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 0.7rem;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
 .site-footer {
   min-height: 74px;
   border-top: 1px solid var(--line);
@@ -1333,6 +1464,222 @@ a:focus-visible {
   color: var(--accent-ink);
 }
 
+/* ---------- Seletor de playlists do Spotify ---------- */
+
+.playlist-dialog {
+  width: min(760px, calc(100% - 28px));
+  max-width: none;
+  max-height: min(88vh, 860px);
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  border-radius: 20px;
+  background: transparent;
+  color: var(--text);
+}
+
+.playlist-dialog::backdrop {
+  background: rgba(3, 4, 6, 0.78);
+  backdrop-filter: blur(10px);
+}
+
+.playlist-card {
+  display: flex;
+  flex-direction: column;
+  max-height: min(88vh, 860px);
+  overflow: hidden;
+  border: 1px solid var(--line-bright);
+  border-radius: 20px;
+  background: #111018;
+  box-shadow: 0 32px 100px rgba(0, 0, 0, 0.62);
+}
+
+.playlist-stripe {
+  flex: 0 0 auto;
+  background: linear-gradient(90deg, var(--accent), var(--spotify));
+}
+
+.playlist-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 24px 26px 6px;
+}
+
+.playlist-header .eyebrow {
+  color: var(--spotify);
+}
+
+.playlist-header h2 {
+  margin: 4px 0 0;
+  font-size: clamp(1.5rem, 5vw, 2.1rem);
+  line-height: 1.05;
+  letter-spacing: -0.045em;
+}
+
+.icon-button {
+  display: grid;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid var(--line-bright);
+  border-radius: 50%;
+  background: var(--surface-raised);
+  cursor: pointer;
+}
+
+.icon-button:hover {
+  border-color: var(--accent);
+}
+
+.spotify-view {
+  min-height: 0;
+  padding: 14px 26px 26px;
+  overflow-y: auto;
+}
+
+.spotify-view[hidden] {
+  display: none;
+}
+
+.library-search input {
+  min-width: 0;
+  flex: 1;
+  height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--line-bright);
+  border-radius: 10px;
+  outline: 0;
+  background: #0b0a10;
+  color: var(--text);
+}
+
+.library-search input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(155, 45, 241, 0.14);
+}
+
+.library-search {
+  position: sticky;
+  z-index: 1;
+  top: -14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 -26px 14px;
+  padding: 10px 26px;
+  background: #111018;
+}
+
+.library-search span {
+  flex: 0 0 auto;
+  color: var(--faint);
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 0.7rem;
+}
+
+.playlist-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 8px 0 0;
+  list-style: none;
+}
+
+.playlist-option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 72px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 160ms ease, background 160ms ease, transform 160ms ease;
+}
+
+.playlist-option:hover {
+  border-color: var(--accent);
+  background: rgba(155, 45, 241, 0.08);
+  transform: translateY(-1px);
+}
+
+.playlist-option.is-selected {
+  border-color: var(--spotify);
+  background: rgba(30, 215, 96, 0.07);
+}
+
+.playlist-option.is-foreign .playlist-option__copy {
+  opacity: 0.72;
+}
+
+.playlist-cover {
+  width: 52px;
+  height: 52px;
+  flex: 0 0 auto;
+  border-radius: 8px;
+  object-fit: cover;
+  background: var(--surface-soft);
+}
+
+.playlist-cover--liked {
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, #4b1d9e, #9b2df1 55%, #c9a6ff);
+  color: white;
+  font-size: 1.4rem;
+}
+
+.playlist-option__copy {
+  display: grid;
+  min-width: 0;
+}
+
+.playlist-option__copy strong {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 0.88rem;
+  line-height: 1.25;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.playlist-option__copy small {
+  margin-top: 3px;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.74rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.playlist-option__tag {
+  position: absolute;
+  top: -8px;
+  right: 10px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--spotify);
+  color: var(--spotify-ink);
+  font-size: 0.56rem;
+  font-weight: 900;
+  letter-spacing: 0.1em;
+}
+
+.playlist-empty {
+  grid-column: 1 / -1;
+  padding: 28px 0;
+  color: var(--muted);
+  text-align: center;
+}
+
 .toast {
   position: fixed;
   z-index: 20;
@@ -1432,6 +1779,32 @@ a:focus-visible {
 
   .mode-tabs {
     width: 100%;
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .mode-tab {
+    padding: 0 8px;
+    font-size: 0.66rem;
+  }
+
+  .spotify-picker {
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 11px;
+  }
+
+  .spotify-picker__copy {
+    flex: 1;
+  }
+
+  .playlist-header,
+  .spotify-view {
+    padding-inline: 18px;
+  }
+
+  .library-search {
+    margin-inline: -18px;
+    padding-inline: 18px;
   }
 
   .start-setting {
@@ -1588,6 +1961,10 @@ a:focus-visible {
   }
 
   .site-footer span:last-child {
+    display: none;
+  }
+
+  .mode-tab--spotify .spotify-glyph {
     display: none;
   }
 }
