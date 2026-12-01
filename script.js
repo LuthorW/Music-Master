@@ -19,14 +19,23 @@ function criarFaixa(
       ? faixa.artistas
       : ["Artista desconhecido"];
   const base = tituloBase(faixa.titulo);
+  const previaItunes = PREVIAS_ITUNES[faixa.spotifyId] || {};
+  const previaSpotify = PREVIAS_SPOTIFY[faixa.spotifyId] || {};
+  const previa = {
+    audio: previaSpotify.audio || previaItunes.audio || "",
+    capa: previaSpotify.capa || previaItunes.capa || "",
+    ano: previaSpotify.ano || previaItunes.ano || "",
+  };
   return {
     titulo: faixa.titulo,
-    artistas: faixa.artistas,
-    artista: faixa.artistas.join(", "),
-    album: faixa.album,
-    ano: "",
-    busca: `${faixa.titulo} ${faixa.artistas[0] || ""}`.trim(),
-    spotifyId: faixa.spotifyId,
+    tituloBase: base,
+    aliases: base !== faixa.titulo ? [base] : [],
+    artistas,
+    artista: artistas.join(", "),
+    album: faixa.album || "",
+    ano: faixa.ano || previa.ano || "",
+    busca: `${faixa.titulo} ${artistas[0] || ""}`.trim(),
+    spotifyId: faixa.spotifyId || "",
     playlistIndex: faixa.index,
     exclusiva,
     artistaModo,
@@ -133,6 +142,10 @@ const ESTAGIOS = [
 ];
 
 const INICIO_TRECHO = 0;
+const LIMITE_PULOS_SEGUIDOS = 8;
+const EH_IOS =
+  /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const STORAGE_KEY = "ouvido-relampago:winstreak";
 const BEST_STREAK_STORAGE_KEY = "ouvido-relampago:recorde";
 const SPOTIFY_PLAYLIST_STORAGE_KEY = "music-master:spotify-playlist";
@@ -231,6 +244,12 @@ const state = {
   timerToast: null,
   pedidoAtual: 0,
   streak: lerStreak(),
+  recorde: lerNumeroSalvo(BEST_STREAK_STORAGE_KEY),
+  playlistSpotify: null,
+  pulosSeguidos: 0,
+  timerPulo: null,
+  errosRodada: 0,
+  sequenciaPerdidaPorDicas: false,
   cache: new Map(),
   palpitesErrados: new Set(),
   sugestoesAtuais: [],
@@ -247,11 +266,24 @@ function embaralhar(itens) {
 }
 
 function indicesDoModo() {
-  if (state.modo === "specific") return indicesDoArtista(state.artistaSelecionado);
-  return MUSICAS.reduce((indices, faixa, index) => {
-    if (!faixa.exclusiva) indices.push(index);
-    return indices;
-  }, []);
+  let indices;
+  if (state.modo === "specific") {
+    indices = indicesDoArtista(state.artistaSelecionado);
+  } else if (state.modo === "spotify") {
+    indices = faixasPorPlaylistSpotify.get(state.playlistSpotify?.id) || [];
+  } else {
+    indices = MUSICAS.reduce((lista, faixa, index) => {
+      if (!faixa.exclusiva) lista.push(index);
+      return lista;
+    }, []);
+  }
+
+  if (!EH_IOS) return indices;
+  const prontas = indices.filter((index) => {
+    const faixa = MUSICAS[index];
+    return Boolean(faixa.audioLocal || faixa.audioRemoto || faixa.previewSpotify);
+  });
+  return prontas.length ? prontas : indices;
 }
 
 function normalizar(texto = "") {
@@ -295,7 +327,7 @@ function criarCapaFallback(faixa) {
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
-    .map((parte) => parte[0])
+    .map((parte) => Array.from(parte)[0])
     .join("")
     .toUpperCase();
   const titulo = escaparXml(faixa.titulo.toUpperCase());
@@ -317,8 +349,8 @@ function criarCapaFallback(faixa) {
       <circle cx="300" cy="270" r="165" fill="none" stroke="white" stroke-opacity=".16" stroke-width="2"/>
       <circle cx="300" cy="270" r="120" fill="none" stroke="white" stroke-opacity=".11" stroke-width="2"/>
       <text x="300" y="310" text-anchor="middle" fill="white" font-family="Arial, sans-serif" font-size="118" font-weight="800">${iniciais}</text>
-      <text x="42" y="522" fill="white" font-family="Arial, sans-serif" font-size="22" font-weight="700">${titulo.slice(0, 34)}</text>
-      <text x="42" y="557" fill="white" fill-opacity=".68" font-family="Arial, sans-serif" font-size="16" letter-spacing="3">${artista.slice(0, 42)}</text>
+      <text x="42" y="522" fill="white" font-family="Arial, sans-serif" font-size="22" font-weight="700">${Array.from(titulo).slice(0, 34).join("")}</text>
+      <text x="42" y="557" fill="white" fill-opacity=".68" font-family="Arial, sans-serif" font-size="16" letter-spacing="3">${Array.from(artista).slice(0, 42).join("")}</text>
     </svg>`;
   return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
 }
@@ -682,49 +714,79 @@ async function buscarNoItunes(faixa) {
   const chaveCache = faixa.spotifyId || faixa.busca;
   if (state.cache.has(chaveCache)) return state.cache.get(chaveCache);
 
-  const params = new URLSearchParams({
-    term: faixa.busca,
-    country: "BR",
-    media: "music",
-    entity: "song",
-    limit: "8",
-  });
-  const dados = await buscarJsonp(`https://itunes.apple.com/search?${params}`);
-  const resultados = Array.isArray(dados.results) ? dados.results : [];
-  if (!resultados.length) throw new Error("Prévia não encontrada");
-
   const tituloEsperado = normalizar(faixa.titulo);
+  const baseEsperada = normalizar(faixa.tituloBase || faixa.titulo);
   const artistaEsperado = normalizar(faixa.artistas[0] || faixa.artista);
-  const melhor =
-    resultados.find(
-      (item) =>
-        normalizar(item.trackName) === tituloEsperado &&
-        normalizar(item.artistName).includes(artistaEsperado),
-    ) ||
-    resultados.find((item) => normalizar(item.trackName) === tituloEsperado) ||
-    resultados[0];
+  const termoComAlbum = `${faixa.titulo} ${faixa.album || ""}`.trim();
+  const buscaBase = `${faixa.tituloBase || faixa.titulo} ${faixa.artistas[0] || ""}`.trim();
+  const consultas = [
+    { termo: faixa.busca, pais: "BR" },
+    ...(buscaBase !== faixa.busca ? [{ termo: buscaBase, pais: "BR" }] : []),
+    { termo: termoComAlbum, pais: "BR" },
+    { termo: faixa.titulo, pais: "BR" },
+    { termo: termoComAlbum, pais: "US" },
+  ];
 
-  const resolvida = {
-    ...faixa,
-    titulo: faixa.titulo,
-    artista: faixa.artista,
-    album: faixa.album || melhor.collectionName,
-    ano: melhor.releaseDate ? String(new Date(melhor.releaseDate).getUTCFullYear()) : faixa.ano,
-    audio: melhor.previewUrl || "",
-    capa:
-      (melhor.artworkUrl100 || "")
-        .replace("100x100bb", "600x600bb")
-        .replace("100x100-75", "600x600-75") || criarCapaFallback(faixa),
-  };
-  state.cache.set(chaveCache, resolvida);
-  return resolvida;
+  for (const consulta of consultas) {
+    const params = new URLSearchParams({
+      term: consulta.termo,
+      country: consulta.pais,
+      media: "music",
+      entity: "song",
+      limit: "25",
+    });
+    const dados = await buscarCatalogo(`https://itunes.apple.com/search?${params}`);
+    const resultados = Array.isArray(dados.results) ? dados.results : [];
+    const candidatos = resultados
+      .filter((item) => typeof item.previewUrl === "string" && item.previewUrl.startsWith("https://"))
+      .map((item) => {
+        const titulo = normalizar(item.trackName);
+        const artista = normalizar(item.artistName);
+        const tituloCompativel =
+          titulo.includes(tituloEsperado) ||
+          tituloEsperado.includes(titulo) ||
+          normalizar(tituloBase(item.trackName)) === baseEsperada;
+        const pontosTitulo = titulo === tituloEsperado ? 0 : tituloCompativel ? 8 : 100;
+        const pontosArtista =
+          artista.includes(artistaEsperado) || artistaEsperado.includes(artista) ? 0 : 20;
+        return { item, pontos: pontosTitulo + pontosArtista };
+      })
+      .filter(({ pontos }) => pontos < 100)
+      .sort((a, b) => a.pontos - b.pontos);
+
+    const melhor = candidatos[0]?.item;
+    if (!melhor) continue;
+
+    const resolvida = {
+      ...faixa,
+      titulo: faixa.titulo,
+      artista: faixa.artista,
+      album: faixa.album || melhor.collectionName,
+      ano:
+        faixa.ano ||
+        (melhor.releaseDate ? String(new Date(melhor.releaseDate).getUTCFullYear()) : ""),
+      audio: melhor.previewUrl,
+      capa:
+        faixa.capaSpotify ||
+        (melhor.artworkUrl100 || "")
+          .replace("100x100bb", "600x600bb")
+          .replace("100x100-75", "600x600-75") ||
+        criarCapaFallback(faixa),
+    };
+    state.cache.set(chaveCache, resolvida);
+    return resolvida;
+  }
+
+  const erro = new Error("Prévia não encontrada");
+  erro.codigo = "SEM_PREVIA";
+  throw erro;
 }
 
 async function resolverFaixa(faixa, pedido) {
   const fallback = {
     ...faixa,
-    audio: faixa.audioLocal,
-    capa: faixa.capaLocal || criarCapaFallback(faixa),
+    audio: faixa.audioLocal || faixa.audioRemoto || faixa.previewSpotify,
+    capa: faixa.capaLocal || faixa.capaSpotify || faixa.capaRemota || criarCapaFallback(faixa),
   };
 
   if (faixa.audioLocal || faixa.audioRemoto) return fallback;
@@ -811,10 +873,7 @@ async function prepararAudio(resolvida, pedido) {
   if (!EH_IOS) refs.audio.load();
 
   if (!resolvida.audio) {
-    if (pedido === state.pedidoAtual) {
-      definirStatus("error", "PRÉVIA INDISPONÍVEL");
-      refs.fileState.textContent = "ADICIONE O ÁUDIO NO SCRIPT";
-    }
+    pularFaixaSemPrevia(pedido);
     return;
   }
 
@@ -846,6 +905,7 @@ async function prepararAudio(resolvida, pedido) {
     if (EH_IOS) {
       if (pedido !== state.pedidoAtual) return { pronto: false, motivo: "cancelado" };
       state.audioPronto = true;
+      state.pulosSeguidos = 0;
       refs.playButton.disabled = false;
       refs.previewButton.disabled = false;
       definirStatus("ready", state.audioObjectUrl ? "ÁUDIO PRONTO" : "TOQUE PARA CARREGAR");
@@ -859,13 +919,40 @@ async function prepararAudio(resolvida, pedido) {
     state.pulosSeguidos = 0;
     refs.playButton.disabled = false;
     refs.previewButton.disabled = false;
-    definirStatus("ready", resolvida.audio === state.faixa.audioLocal ? "ARQUIVO LOCAL" : "PRÉVIA CONECTADA");
-  } catch {
+    definirStatus(
+      "ready",
+      resolvida.audio === state.faixa.audioLocal
+        ? "ARQUIVO LOCAL"
+        : carregamento === "adiado"
+          ? "TOQUE PARA CARREGAR"
+          : "PRÉVIA CONECTADA",
+    );
+    preCarregarProxima();
+  } catch (erro) {
+    console.warn("Falha ao preparar a prévia.", erro);
     if (pedido !== state.pedidoAtual) return;
+    if (resolvida.audioReserva && resolvida.audioReserva !== resolvida.audio) {
+      state.resolvida = { ...resolvida, audio: resolvida.audioReserva, audioReserva: "" };
+      await prepararAudio(state.resolvida, pedido);
+      return;
+    }
     state.audioPronto = false;
     refs.playButton.disabled = true;
     refs.previewButton.disabled = true;
-    definirStatus("error", "PRÉVIA INDISPONÍVEL");
+    pularFaixaSemPrevia(pedido);
+  }
+}
+
+function pularFaixaSemPrevia(pedido) {
+  if (pedido !== state.pedidoAtual || state.rodadaEncerrada) return;
+  state.pulosSeguidos += 1;
+  if (state.pulosSeguidos > LIMITE_PULOS_SEGUIDOS) {
+    definirStatus("error", "PRÉVIAS INDISPONÍVEIS");
+    refs.fileState.textContent = "SEM CONEXÃO COM O CATÁLOGO";
+    refs.formFeedback.textContent =
+      "Várias faixas seguidas sem prévia. Verifique a internet e clique em “Não sei” para tentar outra (sua sequência não é afetada).";
+    refs.formFeedback.className = "form-feedback is-error";
+    return;
   }
   definirStatus("error", "SEM PRÉVIA · PULANDO");
   refs.fileState.textContent = "PRÉVIA NÃO ENCONTRADA";
@@ -1120,7 +1207,10 @@ function usarDica({ automatica = false } = {}) {
 
 function respostaCorreta(palpite) {
   const aceitas = [state.faixa.titulo, ...(state.faixa.aliases || [])].map(normalizar);
-  return aceitas.includes(normalizar(palpite));
+  if (aceitas.includes(normalizar(palpite))) return true;
+  // Outra versão da mesma música ("Rhiannon - Live 1977" × "Rhiannon - Live at…") também vale.
+  const baseResposta = normalizar(state.faixa.tituloBase || tituloBase(state.faixa.titulo));
+  return Boolean(baseResposta) && normalizar(tituloBase(palpite)) === baseResposta;
 }
 
 function validarPalpite(valor) {
@@ -1298,7 +1388,7 @@ function resetarInterface() {
   atualizarEstagio();
 }
 
-async function iniciarRodada(tentativaDePrevia = 0) {
+async function iniciarRodada() {
   pararAudio();
   window.clearTimeout(state.timerPulo);
 
@@ -1332,18 +1422,8 @@ async function iniciarRodada(tentativaDePrevia = 0) {
 
   state.resolvida = resolvida;
   refs.coverImage.src = resolvida.capa;
-  const preparo = await prepararAudio(resolvida, pedido);
-  if (pedido !== state.pedidoAtual || preparo?.pronto) return;
-
-  const podeTentarOutra =
-    !EH_IOS &&
-    ["sem_previa", "arquivo"].includes(preparo?.motivo) &&
-    tentativaDePrevia < Math.min(5, state.ordem.length - 1);
-  if (!podeTentarOutra) return;
-
-  state.posicao = (state.posicao + 1) % state.ordem.length;
-  definirStatus("loading", "BUSCANDO OUTRA PRÉVIA");
-  await iniciarRodada(tentativaDePrevia + 1);
+  // Se não houver prévia, prepararAudio pula a faixa sozinho (sem afetar a sequência).
+  await prepararAudio(resolvida, pedido);
 }
 
 function proximaRodada() {
@@ -1723,6 +1803,10 @@ function registrarWebMcp() {
 }
 
 function iniciar() {
+  state.recorde = Math.max(state.recorde, state.streak);
+  refs.audio.preload = EH_IOS ? "none" : "metadata";
+  refs.audio.setAttribute("playsinline", "");
+  refs.audio.setAttribute("webkit-playsinline", "");
   refs.streakValue.textContent = String(state.streak);
   refs.bestStreakValue.textContent = String(state.recorde);
   gerarWaveform();
